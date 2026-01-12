@@ -1,0 +1,55 @@
+units  metal  
+atom_style   atomic 
+dimension 3
+boundary  p p p  
+read_data  NiCo.data
+
+
+mass 1 58.693
+mass 2 58.933
+
+neighbor        1.0 bin  
+neigh_modify     delay 0 every 1 check yes
+
+pair_style hybrid/overlay zbl 0.5 2.0 eam/alloy
+pair_coeff 1 1 zbl 28 28
+pair_coeff 1 2 zbl 28 27
+pair_coeff 2 2 zbl 27 27
+pair_coeff * * eam/alloy NiCo-lammps-2014.alloy Ni Co
+
+variable        N equal step
+variable        pote equal pe
+variable        T equal temp
+variable        V equal vol
+variable        Press equal press
+variable        Etotal equal etotal
+variable        H equal "etotal+press*vol*0.625E-6"
+compute         3 all pe/atom
+compute         4 all ke/atom
+compute  s  all  stress/atom NULL         #计算单个原子的应力
+variable tmpy equal lx
+variable L0 equal ${tmpy}
+print  "Initial length, L0 = ${L0}"
+variable strain equal "(lx - v_L0)/v_L0"   #应变计算
+variable p1 equal "v_strain"	              #应力
+variable p2 equal "-pxx/10000"             #应力计算
+variable p3 equal "-pyy/10000"
+variable p4 equal "-pzz/10000"
+
+
+velocity        all create 300 825570007  dist gaussian
+thermo 1000
+thermo_style custom step temp pe press v_strain v_p2 v_p3 v_p4 
+fix             1 all npt temp 300 300  0.1 iso 0.0 0.0 1 drag 0.2
+dump       1 all custom 10000 NiCo-chiyu.*.txt id type x y z 
+timestep  0.001 
+run 	          20000     
+unfix 1
+undump 1
+fix		       2  all npt temp 300 300 0.1 y 0 0 1 z 0 0 1 drag 0.2
+fix             extra2 all print  1000 "${N} ${T} ${V} ${pote} ${Etotal} ${Press} ${H}" file Energy1.data screen no
+dump           2  all custom 1000 NiCo-tensile.*.lammpstrj id type x y z c_3 c_4  c_s[1] c_s[2] c_s[3]
+fix                 3 all deform 1 x erate  0.002 units box remap x 
+fix  def1 all print 100 "${p1} ${p2} ${p3} ${p4}" file Tensile_data.txt screen no  
+run 	          300000     #10k/ps
+
